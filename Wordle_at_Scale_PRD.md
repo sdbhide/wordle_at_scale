@@ -1,19 +1,19 @@
 # Wordle at Scale
 
-**Research PRD · v1 · Proposed experiment, no measured results**
+**Research PRD · v2 · Proposed experiment, no measured results**
 
 *How many opportunities can a small Bayesian model handle?*
 
-A player sees several Wordle boards and one bankroll. A single word buys clues on every board, but some clues lie. The player must decide when to stop investigating, which answers to back and how much to borrow. Train on up to 64 boards and test on as many as 1,024.
+The base game has **32 simultaneous Wordle boards** and one bankroll. A single word buys clues on every board, but some clues lie. The player must decide when to stop investigating, which answers to back and how much to borrow. Train the generalist on exactly 32 boards and test on as many as 1,024. We hypothesize that learned probe selection may already beat hand-designed policies at 32. No crossover has been measured.
 
 ## 1. Two questions, one figure
 
 | Question | Comparison | Deliverable |
 |---|---|---|
 | Is there a best number of simultaneous opportunities for a constrained agent? | Train a same-size specialist at each board count. Hold the rules, capital, horizon and decision budget fixed. | Estimate the best tested count or range and distinguish a peak from a plateau or continued improvement. |
-| Can a small Bayesian model generalize to 128× its training scale? | Freeze a generalist trained only on 1–8 boards. Compare with each matched specialist on the same episodes. | Plot the performance gap against scale, including the endpoint at 1,024 boards. |
+| Can a small Bayesian model generalize to 32× its training scale? | Freeze a generalist trained only on 32 boards. Compare with each matched specialist on the same episodes. | Plot the performance gap against scale, including the endpoint at 1,024 boards. |
 
-**Lead figure.** Put board count on a log₂ axis and mean risk-adjusted score on the vertical axis. Draw the specialist, frozen generalist and cash curves with uncertainty bands. Shade the training range. Show the paired specialist-minus-generalist gap in a lower panel. Publish both experiments even if neither shows deterioration.
+**Lead figure.** Put board count on a log₂ axis and mean risk-adjusted score on the vertical axis. Draw the specialist, frozen generalist and cash curves with uncertainty bands. Mark the 32-board training point. Show the paired specialist-minus-generalist gap in a lower panel. Publish both experiments even if neither shows deterioration.
 
 **Audience.** A technical reader should be able to explain the trade in one minute, reproduce a small benchmark on CPU and inspect the evidence for both conclusions without opening a training notebook.
 
@@ -29,7 +29,7 @@ All money is simulated. These are starting values for a development pilot. Freez
 
 | Rule | Primary specification |
 |---|---|
-| Scale | N = 1, 2, 4, 8, 16, 32, 64, 128, 256, 512 or 1,024. Reserve 10 and 100 for optional interpolation checks. |
+| Scale | Minimum and default N = 32. Benchmark N = 32, 64, 128, 256, 512 and 1,024. Smaller synthetic fixtures are for correctness tests only. |
 | Corpus | Pin the original solver's duplicate-aware scorer, 2,315-answer corpus, legal guesses and hashes. Draw fixed answers independently with replacement. Repeats across boards are legal. |
 | Start | $1,000 equity and one free uniformly random legal opener shared by every board. Reveal the payout and observed five-tile pattern per board. |
 | Explore | Pay $10 once to play one legal word across all boards. Up to five paid probes. Repeating a word buys a fresh observation. |
@@ -39,7 +39,7 @@ All money is simulated. These are starting values for a development pilot. Freez
 | Exposure | Stake in 5% increments of current equity, capped at 60% per board and 150% in total. Apply the same limits to every agent. |
 | Funding | Borrow only the amount above equity for one settlement period. Pay 1% of borrowed principal. No interest on idle cash. |
 
-**Why one settlement?** It isolates the decision to stop investigating. It also makes the financing period unambiguous. Multi-turn positions, margin calls, market makers and moving answers are outside v1. The one-board case cannot borrow under the concentration limit. Include an unlevered control and show N ≥ 4 separately to isolate the effect of portfolio slots.
+**Why one settlement?** It isolates the decision to stop investigating. It also makes the financing period unambiguous. Multi-turn positions, margin calls, market makers and moving answers are outside this experiment. Include an unlevered control at every scale.
 
 ### Ledger and objective
 
@@ -48,7 +48,7 @@ Let E be equity after probe fees, S the sum of stakes, D = max(0, S − E), and 
 - Raw terminal equity = E − S + Σᵢ sᵢ Rᵢ Iᵢ − 0.01 D.
 - Record insolvency whenever raw equity ≤ 0. Report the full deficit even if the display rounds wealth to zero.
 - Score each episode with u(r) = 1 − exp(−2r), where r = raw terminal equity / 1,000 − 1. Optimize the mean score. Cash before any paid clue scores zero. This concave utility remains defined for deficits. Check sensitivity to risk aversion 1 and 4.
-- Example after two probes, E = $980. Two $588 wagers at 2× borrow $196. If one wins, terminal equity is $978.04. If both lose, it is −$197.96.
+- Example after two probes, E = $980. Two $588 wagers at 1.6× borrow $196. If one wins, terminal equity is $742.84. If both lose, it is −$197.96.
 
 Report mean and median raw returns, bottom-5% mean return, insolvency probability, gross exposure and fees alongside utility. Never present synthetic returns as market performance.
 
@@ -98,8 +98,8 @@ Enumerate tiny dictionaries for correctness. At full scale use a mixture over po
 | Entropy probe with validation-tuned stopping | Test whether reducing uncertainty alone is enough. |
 | Bayesian one-step lookahead | Simulate each possible probe on the shortlist, then settle. This is the main algorithmic competitor. |
 | Deterministic neural scorer | Match the Bayesian model's features, training histories and hidden widths. Add a parameter-matched control if budgets differ materially. |
-| A · Frozen Bayesian generalist | Train and select using N in {1, 2, 4, 8} only, sampled evenly. |
-| B · Bayesian specialists | Train a fresh model at each N with the same architecture, training episode count and inference limits as A. |
+| A · Frozen Bayesian generalist | Train and select exclusively at N = 32. Use the 32-board checkpoint as the matched specialist at that size. |
+| B · Bayesian specialists | Train a fresh model at each larger N with the same architecture, training episode count and inference limits as A. |
 | C · Larger specialists | Repeat selected sizes with a 4× parameter allowance to diagnose capacity limits. Report additional compute. |
 
 Freeze A's weights, preprocessing, shortlist rules, hyperparameters and stopping rule before viewing any larger-scale performance. Save the checkpoint hash. Updating within-game beliefs is allowed. Reset between games. Report training episodes, board observations and compute separately. Repeat key comparisons with matched board-observation budgets.
@@ -107,7 +107,7 @@ Freeze A's weights, preprocessing, shortlist rules, hyperparameters and stopping
 ### Two resource settings
 
 - **Primary, fixed decision work.** Budget 32,768 board–probe feature evaluations per decision, with up to 256 candidate words, and a fixed 128 simulated continuations for the lookahead control. For a full scan use min(256, floor(32,768 / N)) candidate words drawn from a seeded common ordering. Report belief updates, shortlist construction, settlement and inference latency separately. This caps search work only. Input processing still grows with N.
-- **Diagnostic, constant search breadth.** Evaluate 256 candidates at every size. Repeat with the same 32 candidates at every size. If the peak disappears, attribute it cautiously to search breadth. Add a policy that always reads only the first eight boards for N ≥ 8 and can reuse its eight-board budget.
+- **Diagnostic, constant search breadth.** Evaluate 256 candidates at every size. Repeat with the same 32 candidates at every size. If the peak disappears, attribute it cautiously to search breadth. Add a policy that always reads only the first 32 boards at every size and reuses the 32-board search budget. On nested worlds its decisions and score should match the base game exactly.
 
 Generate nested worlds by taking prefixes of one seeded 1,024-board draw. Key observations by world, board, turn and query so execution order cannot alter results. Preserve the same opener, existing payouts and hidden states when adding boards. Ignoring additional boards is free. An unconstrained optimal decision-maker can reproduce the smaller policy. A measured peak belongs to a particular agent and resource setting.
 
@@ -115,7 +115,7 @@ Generate nested worlds by taking prefixes of one seeded 1,024-board draw. Key ob
 
 Compare a shared probe with a **targeted probe** that charges the same fee and reveals feedback on just one selected board. Keep the free opener, terminal allocation and horizon identical. Train matched agents under each rule. Include a targeted one-step baseline that optimizes both the board and the word.
 
-Measure how the shared-minus-targeted score changes between 8 and 1,024 boards and whether the frozen model captures this change as well as the specialists. Record probe frequency and how often a clue changes the selected portfolio. This intervention directly tests the benefit of information that can be reused across opportunities. Check for ceiling effects with alternative payouts and higher noise.
+Measure how the shared-minus-targeted score changes between 32 and 1,024 boards and whether the frozen model captures this change as well as the specialists. Record probe frequency and how often a clue changes the selected portfolio. This intervention directly tests the benefit of information that can be reused across opportunities. Check for ceiling effects with alternative payouts and higher noise.
 
 ## 7. Evidence and decision rules
 
@@ -123,10 +123,12 @@ Measure how the shared-minus-targeted score changes between 8 and 1,024 boards a
 - **Replication.** Start with five training seeds and 2,000 paired test worlds per size. Use development variance to set the final sample size before testing. Bootstrap training runs and paired worlds, preserving complete board prefixes. Report 95% intervals and individual seed results. Boards in a game are dependent observations.
 - **Best size.** Select the best specialist size on validation. On test, show all sizes within 0.01 expected utility of the selected reference with simultaneous paired intervals. Claim an interior peak only with evidence of meaningful declines on both sides. Label ambiguous comparisons inconclusive. Report a boundary maximum if appropriate.
 - **Transfer.** Primary endpoint is B minus A at 1,024. Declare practical transfer only if the upper 95% confidence bound is below 0.01 utility and A demonstrably beats cash. Also report absolute scores and the full gap curve. Avoid ratios when the reference is near zero.
-- **Bayesian value.** Compare A against the deterministic generalist and one-step Bayesian planner on matched worlds. Publish uncertainty intervals even when a simpler policy wins. Show calibration of chosen wagers separately from all top-answer predictions using Brier scores and reliability plots.
+- **Bayesian value.** At 32 boards, report paired mean utility differences for A minus each of the entropy policy, one-step Bayesian planner and deterministic generalist. Claim an advantage over both hand-designed policies only if simultaneous 95% lower bounds exceed zero for both contrasts. Repeat across larger sizes with simultaneous intervals across sizes and policies. An advantage at the minimum size cannot locate a crossover below or at 32. Publish uncertainty intervals even when a simpler policy wins. Show calibration of chosen wagers separately from all top-answer predictions using Brier scores and reliability plots.
 - **Pilot safeguards.** Use training-size worlds to check for universal abstention, automatic maximum leverage, guaranteed wins or an always-probe policy. Tune costs and payouts there only. Freeze the tolerance, sample size, rules and analysis script together. A null result is valid.
 
 ## 8. Delivery plan
+
+Follow the [implementation roadmap](roadmap.md) for dependencies and release checks.
 
 | Milestone | Acceptance check |
 |---|---|
@@ -136,7 +138,7 @@ Measure how the shared-minus-targeted score changes between 8 and 1,024 boards a
 | 4. Scaling runs | Produce both curves, targeted-probe comparison, controls and uncertainty intervals from a versioned configuration. Separate measured results from assumptions. |
 | 5. Public release | One repository with a short README, CPU demo, two research notes, environment specification, seed manifests, checkpoints, raw episode summaries and a script rebuilding the figures. Verify corpus redistribution terms before bundling data. |
 
-**Reader demo.** Replay one seeded turn. Display the top four wagers, confidence, payout, cost of another clue and expected value of probing. Let the reader compare stopping with buying the clue under the same hidden world. At high N show a sortable summary with individual board drill-down.
+**Reader demo.** Replay one seeded turn on 32 boards. Display the top four wagers, confidence, payout, cost of another clue and expected value of probing. Let the reader compare stopping with buying the clue under the same hidden world. At high N show a sortable summary with individual board drill-down.
 
 ## 9. Literature and limits
 
