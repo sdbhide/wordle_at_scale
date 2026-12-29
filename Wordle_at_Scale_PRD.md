@@ -1,0 +1,151 @@
+# Wordle at Scale
+
+**Research PRD · v1 · Proposed experiment, no measured results**
+
+*How many opportunities can a small Bayesian model handle?*
+
+A player sees several Wordle boards and one bankroll. A single word buys clues on every board, but some clues lie. The player must decide when to stop investigating, which answers to back and how much to borrow. Train on up to 64 boards and test on as many as 1,024.
+
+## 1. Two questions, one figure
+
+| Question | Comparison | Deliverable |
+|---|---|---|
+| Is there a best number of simultaneous opportunities for a constrained agent? | Train a same-size specialist at each board count. Hold the rules, capital, horizon and decision budget fixed. | Estimate the best tested count or range and distinguish a peak from a plateau or continued improvement. |
+| Can a small Bayesian model generalize to 128× its training scale? | Freeze a generalist trained only on 1–8 boards. Compare with each matched specialist on the same episodes. | Plot the performance gap against scale, including the endpoint at 1,024 boards. |
+
+**Lead figure.** Put board count on a log₂ axis and mean risk-adjusted score on the vertical axis. Draw the specialist, frozen generalist and cash curves with uncertainty bands. Shade the training range. Show the paired specialist-minus-generalist gap in a lower panel. Publish both experiments even if neither shows deterioration.
+
+**Audience.** A technical reader should be able to explain the trade in one minute, reproduce a small benchmark on CPU and inspect the evidence for both conclusions without opening a training notebook.
+
+## 2. The decision in one turn
+
+Suppose LIGHT, MIGHT, NIGHT and RIGHT are equally likely. Under clean scoring, LEMON distinguishes all four. With unreliable tiles, the same guess may point to the wrong answer. The probe becomes more valuable if it also distinguishes candidates on other boards. Yet only a few wagers will fit in the portfolio.
+
+For a $100 wager paying 2.5× gross, a 45% chance of success implies an expected profit of $12.50 before costs. At 35% the expected loss is $12.50. The model must decide whether another $10 clue would change the portfolio enough to justify its price. Simply reducing uncertainty on hundreds of boards could be worthless if the selected wagers stay the same.
+
+## 3. Game contract
+
+All money is simulated. These are starting values for a development pilot. Freeze a versioned rules file before confirmatory evaluation.
+
+| Rule | Primary specification |
+|---|---|
+| Scale | N = 1, 2, 4, 8, 16, 32, 64, 128, 256, 512 or 1,024. Reserve 10 and 100 for optional interpolation checks. |
+| Corpus | Pin the original solver's duplicate-aware scorer, 2,315-answer corpus, legal guesses and hashes. Draw fixed answers independently with replacement. Repeats across boards are legal. |
+| Start | $1,000 equity and one free uniformly random legal opener shared by every board. Reveal the payout and observed five-tile pattern per board. |
+| Explore | Pay $10 once to play one legal word across all boards. Up to five paid probes. Repeating a word buys a fresh observation. |
+| Exploit | Stop probing and simultaneously submit at most four wagers, each on a distinct board with one named answer and stake. A guess during exploration never settles a wager. |
+| Pass | Ignore any board for free or finish in cash. After probe five, wager or pass. There is no solve-all requirement. |
+| Payout | Assign gross multipliers 1.2×, 1.6× or 2.5× with equal probability, independently of the answer and regime. Reveal before play. Correct stakes earn the multiplier including principal. Wrong stakes are lost. |
+| Exposure | Stake in 5% increments of current equity, capped at 60% per board and 150% in total. Apply the same limits to every agent. |
+| Funding | Borrow only the amount above equity for one settlement period. Pay 1% of borrowed principal. No interest on idle cash. |
+
+**Why one settlement?** It isolates the decision to stop investigating. It also makes the financing period unambiguous. Multi-turn positions, margin calls, market makers and moving answers are outside v1. The one-board case cannot borrow under the concentration limit. Include an unlevered control and show N ≥ 4 separately to isolate the effect of portfolio slots.
+
+### Ledger and objective
+
+Let E be equity after probe fees, S the sum of stakes, D = max(0, S − E), and Iᵢ indicate a correct answer. Settle once against the true words, regardless of observed colors.
+
+- Raw terminal equity = E − S + Σᵢ sᵢ Rᵢ Iᵢ − 0.01 D.
+- Record insolvency whenever raw equity ≤ 0. Report the full deficit even if the display rounds wealth to zero.
+- Score each episode with u(r) = 1 − exp(−2r), where r = raw terminal equity / 1,000 − 1. Optimize the mean score. Cash before any paid clue scores zero. This concave utility remains defined for deficits. Check sensitivity to risk aversion 1 and 4.
+- Example after two probes, E = $980. Two $588 wagers at 2× borrow $196. If one wins, terminal equity is $978.04. If both lose, it is −$197.96.
+
+Report mean and median raw returns, bottom-5% mean return, insolvency probability, gross exposure and fees alongside utility. Never present synthetic returns as market performance.
+
+## 4. What makes the observations difficult
+
+Use a finite, auditable hidden-state model. First compute the true Wordle pattern, assigning greens before yellows and respecting repeated-letter counts. Each board independently draws a persistent hidden type.
+
+| Type | Prior | Observation mechanism |
+|---|---:|---|
+| Reliable | 60% | Each tile independently changes to one of the other two colors uniformly with probability 0.01. |
+| Noisy | 25% | Same rule with probability 0.18. |
+| Deceptive | 15% | Draw a persistent distinct decoy from the answer pool. On each probe use the decoy's entire pattern with probability 0.40, otherwise use the truth. Then apply 0.01 tile noise. |
+
+The decoy is a structured source of consistent errors. It can make repeated evidence misleading. Call it deception by a fixed rule. Reserve an adaptive opponent for a separate stress test.
+
+**Stress tests.** Change one factor at a time after freezing the model. Increase decoy use to 0.60, correlate the decoy-use coin across blocks of eight boards, or let a simulator spend one decoy substitution on the first paid probe where true and decoy patterns differ on at least three tiles. Use truthful patterns with 0.01 tile noise on the remaining turns of this attack. Keep answers fixed. Separate distribution shifts from pure size transfer.
+
+**Critical distinction.** A green row is evidence. Settlement uses the actual word. A solver that permanently eliminates every inconsistent answer can lose the truth on its first observation.
+
+## 5. What Bayesian ML must earn
+
+The mandatory research artifact is a compact Bayesian decision model. Whether it is necessary for good performance is an empirical question. Exact planning on tiny cases and strong non-neural controls protect against overclaiming.
+
+### Belief update
+
+Maintain a posterior over the true word, board type and decoy where applicable. Multiply by the likelihood of each observed row given the probe. For deceptive boards mix the two whole-row likelihoods before updating. Marginalize over hidden causes to get answer probabilities. Use log-space arithmetic.
+
+Enumerate tiny dictionaries for correctness. At full scale use a mixture over possible truth/decoy assignments of the observed rows. Six rows give at most 64 assignments. Within each, accumulate separate likelihood vectors for true and decoy words and exclude equal pairs by subtracting the diagonal. This avoids storing a full word-pair matrix per board. Cache clean feedback as bytes, stream board batches and verify approximate pruning against the exact tiny reference.
+
+### Learned action value
+
+1. Encode each board with shared weights. Include top answer probability, runner-up gap, posterior entropy, type probabilities, payout, expected edge and features describing how a proposed word separates likely answers.
+2. Pool across boards using means, maxima and summaries of the top four wager candidates. Include equity, remaining probes and log board count. Shuffling board order must preserve the decision up to ties.
+3. Score a fixed shortlist of candidate probes with a compact Bayesian neural network. Predict incremental expected terminal utility relative to settling now. Start with a variational Bayesian output layer and a deterministic shared encoder. Count every learned scalar, including posterior scales. Target ≤25,000 trainable scalars and report serialized bytes separately.
+4. For settlement, rank wagers by posterior expected edge. Shortlist up to eight positive-edge boards. Search legal portfolios using a reproducible beam search and evaluate the joint payoff distribution over at most 16 win/loss combinations under the independent primary model. Include cash. Check against exhaustive enumeration on tiny cases. Share this allocator across probe policies.
+5. Average predicted gains across posterior weight samples. Probe only when the highest mean gain exceeds zero. Compare with one posterior weight draw per decision and a validation-tuned uncertainty penalty. Separate uncertainty about the network from uncertainty about the words.
+
+**Training data.** Branch from simulated histories into immediate settlement and alternative probes. Continue with a documented one-step policy, then optionally refresh rollouts using the frozen previous policy. Pair outcomes using the same latent boards and reproducible random streams. Train on realized utility differences with a variational regression loss. These labels depend on the continuation policy. Compare at least two continuation policies. Never expose true words, regimes, decoys or future observations as input features.
+
+## 6. Confirmatory experiment design
+
+### Models and controls
+
+| Agent | Purpose |
+|---|---|
+| Cash and clean Wordle elimination | Establish the zero score and expose sensitivity to contradictory clues. Define empty candidate sets as abstentions. |
+| Entropy probe with validation-tuned stopping | Test whether reducing uncertainty alone is enough. |
+| Bayesian one-step lookahead | Simulate each possible probe on the shortlist, then settle. This is the main algorithmic competitor. |
+| Deterministic neural scorer | Match the Bayesian model's features, training histories and hidden widths. Add a parameter-matched control if budgets differ materially. |
+| A · Frozen Bayesian generalist | Train and select using N in {1, 2, 4, 8} only, sampled evenly. |
+| B · Bayesian specialists | Train a fresh model at each N with the same architecture, training episode count and inference limits as A. |
+| C · Larger specialists | Repeat selected sizes with a 4× parameter allowance to diagnose capacity limits. Report additional compute. |
+
+Freeze A's weights, preprocessing, shortlist rules, hyperparameters and stopping rule before viewing any larger-scale performance. Save the checkpoint hash. Updating within-game beliefs is allowed. Reset between games. Report training episodes, board observations and compute separately. Repeat key comparisons with matched board-observation budgets.
+
+### Two resource settings
+
+- **Primary, fixed decision work.** Budget 32,768 board–probe feature evaluations per decision, with up to 256 candidate words, and a fixed 128 simulated continuations for the lookahead control. For a full scan use min(256, floor(32,768 / N)) candidate words drawn from a seeded common ordering. Report belief updates, shortlist construction, settlement and inference latency separately. This caps search work only. Input processing still grows with N.
+- **Diagnostic, constant search breadth.** Evaluate 256 candidates at every size. Repeat with the same 32 candidates at every size. If the peak disappears, attribute it cautiously to search breadth. Add a policy that always reads only the first eight boards for N ≥ 8 and can reuse its eight-board budget.
+
+Generate nested worlds by taking prefixes of one seeded 1,024-board draw. Key observations by world, board, turn and query so execution order cannot alter results. Preserve the same opener, existing payouts and hidden states when adding boards. Ignoring additional boards is free. An unconstrained optimal decision-maker can reproduce the smaller policy. A measured peak belongs to a particular agent and resource setting.
+
+### Proposed research contribution
+
+Compare a shared probe with a **targeted probe** that charges the same fee and reveals feedback on just one selected board. Keep the free opener, terminal allocation and horizon identical. Train matched agents under each rule. Include a targeted one-step baseline that optimizes both the board and the word.
+
+Measure how the shared-minus-targeted score changes between 8 and 1,024 boards and whether the frozen model captures this change as well as the specialists. Record probe frequency and how often a clue changes the selected portfolio. This intervention directly tests the benefit of information that can be reused across opportunities. Check for ceiling effects with alternative payouts and higher noise.
+
+## 7. Evidence and decision rules
+
+- **Splits.** Separate training, validation and test world seeds and opening words. Use the same answer law across sizes for the main test. Run a second test with held-out true answer identities, keeping them in the legal candidate dictionary. Allow repeated draws within an episode. No test-driven tuning.
+- **Replication.** Start with five training seeds and 2,000 paired test worlds per size. Use development variance to set the final sample size before testing. Bootstrap training runs and paired worlds, preserving complete board prefixes. Report 95% intervals and individual seed results. Boards in a game are dependent observations.
+- **Best size.** Select the best specialist size on validation. On test, show all sizes within 0.01 expected utility of the selected reference with simultaneous paired intervals. Claim an interior peak only with evidence of meaningful declines on both sides. Label ambiguous comparisons inconclusive. Report a boundary maximum if appropriate.
+- **Transfer.** Primary endpoint is B minus A at 1,024. Declare practical transfer only if the upper 95% confidence bound is below 0.01 utility and A demonstrably beats cash. Also report absolute scores and the full gap curve. Avoid ratios when the reference is near zero.
+- **Bayesian value.** Compare A against the deterministic generalist and one-step Bayesian planner on matched worlds. Publish uncertainty intervals even when a simpler policy wins. Show calibration of chosen wagers separately from all top-answer predictions using Brier scores and reliability plots.
+- **Pilot safeguards.** Use training-size worlds to check for universal abstention, automatic maximum leverage, guaranteed wins or an always-probe policy. Tune costs and payouts there only. Freeze the tolerance, sample size, rules and analysis script together. A null result is valid.
+
+## 8. Delivery plan
+
+| Milestone | Acceptance check |
+|---|---|
+| 1. CPU simulator | Reuse scoring tests and seeded replay from [Objectively Smartest Wordle](https://github.com/sdbhide/objectively_smartest_wordle). Test repeated letters, corrupted greens, passing, invalid stakes, funding and the worked ledger. |
+| 2. Beliefs and controls | Match exact posterior marginals on small dictionaries to 1e-6. Recover clean elimination at zero noise. Verify prefix invariance and permutation handling. |
+| 3. Small model | Train in Colab, resume from a checkpoint and reproduce frozen CPU predictions using identical posterior draws. Publish model size and inference costs. |
+| 4. Scaling runs | Produce both curves, targeted-probe comparison, controls and uncertainty intervals from a versioned configuration. Separate measured results from assumptions. |
+| 5. Public release | One repository with a short README, CPU demo, two research notes, environment specification, seed manifests, checkpoints, raw episode summaries and a script rebuilding the figures. Verify corpus redistribution terms before bundling data. |
+
+**Reader demo.** Replay one seeded turn. Display the top four wagers, confidence, payout, cost of another clue and expected value of probing. Let the reader compare stopping with buying the clue under the same hidden world. At high N show a sortable summary with individual board drill-down.
+
+## 9. Literature and limits
+
+| Prior work | Relevance |
+|---|---|
+| [Reinforcement Learning Methods for Wordle](https://arxiv.org/abs/2211.10298) | Establishes a partially observable decision framework for Wordle and motivates rollout controls. |
+| [Bandits with Costly Reward Observations](https://proceedings.mlr.press/v216/tucker23a.html) | Motivates separating the price of information from the reward for acting. |
+| [From Bandits to Experts](https://mlanthology.org/neurips/2011/mannor2011neurips-bandits/) | Places observations about other actions in the broader literature on side information. |
+| [Towards a Pretrained Model for Restless Bandits via Multi-arm Generalization](https://ijcai.org/proceedings/2024/36) | Provides precedent for learning across sets of opportunities. |
+| [Set Transformer](https://proceedings.mlr.press/v97/lee19d.html) | Motivates a permutation-invariant architecture if simple pooling proves insufficient. |
+
+The candidate contribution is a reproducible estimate of how **sharing one costly, unreliable observation across many opportunities changes the transfer gap under constrained portfolio selection**. This is a focused research hypothesis. A targeted literature scan cannot establish priority. The game simulates a decision problem with known ground truth. It provides no evidence of trading profitability in live markets.
