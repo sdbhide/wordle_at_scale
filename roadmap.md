@@ -2,7 +2,7 @@
 
 The first deliverable is a reproducible **32-board game** that a reader can replay on CPU. The first research result is a paired comparison of learned and hand-designed decisions on that game. The final study tests how those decisions scale to 1,024 boards.
 
-Use the [README](README.md) for the motivation and the [research PRD](Wordle_at_Scale_PRD.md) for the experiment contract. All milestones below are planned.
+Use the [README](README.md) for the motivation and the [research PRD](Wordle_at_Scale_PRD.md) for the experiment contract. Checked items have local tests. The [CPU replay](README.md#run-the-cpu-example) is available now.
 
 ## Two research objectives
 
@@ -13,11 +13,12 @@ The [sample game](example-game.md) has N = 32, X = 12, A = $1 and k = 3. Its out
 
 ## 1. Make one game reproducible
 
-- [ ] Pin the [original solver](https://github.com/sdbhide/objectively_smartest_wordle) revision, word lists and hashes. Check redistribution rights. Provide a download and verification script if the lists cannot be bundled.
-- [ ] Put the PRD defaults in a versioned rules file. Store A as nonnegative integer cents (default 100) and X as a nonnegative integer (default 12). Derive the [feasible count range](Wordle_at_Scale_PRD.md#choosing-the-number-of-bets) from the rules. Start with 32 boards, the free opener and a cash-only agent. Add paid probes, hidden board types, decoys, wager validation and settlement in that order.
-- [ ] Separate the agent’s observations from the simulator’s hidden state. Key random draws by world, board, turn and query. Save a replay with guesses, visible clues, A, X, k, probe costs, transaction fees, interest, stakes and final equity.
+- [x] Implement a local five-letter feedback scorer. Test exact matches, misplaced letters and repeated letters with fixed expected patterns.
+- [x] Pin the two upstream word lists and their SHA-256 hashes. Build 2,315 answers and 12,972 legal guesses deterministically. Document [data sources and redistribution terms](data/README.md). Provide a download and verification command when the lists cannot be bundled.
+- [x] Put the PRD defaults in a versioned rules file. Store A as nonnegative integer cents (default 100) and X as a nonnegative integer (default 12). Derive the [feasible count range](Wordle_at_Scale_PRD.md#choosing-the-number-of-bets) from the rules. Start with 32 boards, the free opener and a cash-only agent. Add paid probes, hidden board types, decoys, wager validation and settlement in that order.
+- [x] Separate the agent’s observations from the simulator’s hidden state. Key random draws by world, board, turn and query. Save a replay with guesses, visible clues, A, X, k, probe costs, transaction fees, interest, stakes and final equity.
 
-**Ready when** a seeded replay produces the same ledger twice. Test repeated letters, misleading green rows, repeated probes, passing, invalid stakes and insolvency. Reproduce the [worked settlement](Wordle_at_Scale_PRD.md#ledger-and-objective) for both outcomes.
+**Verification.** The [integration tests](tests/test_replay.py) compare full JSON records across separate CPU processes. The [game tests](tests/test_game.py) cover misleading green rows, repeated probes, prefix stability, passing, invalid stakes, insolvency and both [worked settlement](Wordle_at_Scale_PRD.md#ledger-and-objective) outcomes.
 
 ## 2. Establish the hand-designed strategies
 
@@ -26,7 +27,7 @@ The [sample game](example-game.md) has N = 32, X = 12, A = $1 and k = 3. Its out
 - [ ] Test cash, interior and boundary winners. Accept a legal fifth and twelfth bet at default settings. Reject a thirteenth, duplicate boards and zero-sized bets. Test X = 0 and X = 32 with exposure limits of 100% and 150% (20 and 30 bets). Check that borrowing costs apply only above equity. Compare each count’s score with exhaustive search on small cases and record any loss from pruning.
 - [ ] Charge k × A once at settlement, including on losses. Test A = 0 against the old X = 4 ledger. For identical stakes and answers, raising A by $1 must lower terminal equity by exactly k dollars without changing debt. At fixed clues, verify on exhaustive fixtures that raising A cannot increase the optimal count for either objective under the specified exponential utility and tie rule.
 - [ ] Check that the two objectives can disagree. With $1,000, no fees yet, one board at 41% confidence paying 2.5× and all others certain losses, expected return favors one $600 bet. Under the primary utility function even the smallest $50 bet scores below cash, so the agent should choose zero.
-- [ ] Replay the sample ledger with two and three bets. Expect $1,566.00 and $1,367.04 respectively at A = $1, or $1,568.00 and $1,370.04 at A = $0. Hide the answers until all choices are logged. Changing hidden answers while keeping observations fixed must leave those choices unchanged.
+- [x] Replay the sample ledger with two and three bets. Expect $1,566.00 and $1,367.04 respectively at A = $1, or $1,568.00 and $1,370.04 at A = $0. Hide the answers until all choices are logged. Changing hidden answers while keeping observations fixed must leave those choices unchanged.
 - [ ] Run clean elimination, entropy-based guessing and Bayesian one-step lookahead on identical 32-board development games. Log probe counts, changes to the final wagers, utility, downside risk and time per decision.
 
 **Ready when** the allocator passes the count and ledger tests, posterior marginals agree within 1e-6, board order leaves decisions unchanged up to ties, and the replay explains why a policy stopped or paid for another clue.
