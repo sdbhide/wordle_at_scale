@@ -1,6 +1,6 @@
 # Wordle at Scale
 
-With **32 simultaneous Wordle boards**, one guess buys clues on all 32, but you can back only four answers. When is another clue worth $10?
+With **32 simultaneous Wordle boards**, one guess buys clues on all 32, and each bet costs $1. When is another clue worth $10, and how many bets are worth placing?
 
 [Play through a sample game](example-game.md) to see how two $10 clues change the bets and why even five green tiles can lose money.
 
@@ -10,21 +10,23 @@ This proposed experiment studies exploration, risk and zero-shot generalization.
 
 1. Start with $1,000 in simulated equity. A free opening guess reveals a five-tile pattern on every board. Some boards occasionally report colors from a persistent decoy word.
 2. Pay $10 per shared guess for up to five more guesses, or stop at any time.
-3. Back one answer on each of up to four boards, or keep cash. A correct wager returns 1.2×, 1.6× or 2.5× the stake, as advertised on that board. A wrong wager loses the stake. Borrowing above equity costs 1% of the amount borrowed.
+3. Back one answer on each of up to 12 boards, or keep cash. Each bet incurs a $1 transaction fee at settlement, win or lose. A correct wager returns 1.2×, 1.6× or 2.5× the stake, as advertised on that board. A wrong wager loses the stake. Borrowing above equity costs 1% of the amount borrowed.
 
-A clue that narrows the answer on 20 boards may still be worth little if none of them would make the final four. A clue that changes just one large wager can pay for itself.
+A clue that narrows the answer on 20 boards may still be worth little if none of them would change the portfolio. A clue that changes just one large wager can pay for itself.
 
 ## Research questions
 
 ### How many bets should the model place under fixed constraints?
 
-The [sample game](example-game.md) offers **32 boards**, allows **up to four bets** and places **three**. The agent can also choose zero, one or two. Before seeing the answers, it compares the best portfolio for each count. Which count maximizes expected return after fees and interest? Would a preference for avoiding large losses change that choice?
+The [sample game](example-game.md) offers **32 boards**, allows **up to 12 bets** and places **three**. Its transaction bill is $3. Before seeing the answers, it compares the best portfolio for each count. Which count maximizes expected return after fees and interest? Would a preference for avoiding large losses change that choice?
 
-We use expected utility for the main agent and separately test expected net return. We compare a fixed number of bets with letting the agent choose after seeing the clues, then repeat with more frequent deception and different leverage limits. The [bet count experiment](Wordle_at_Scale_PRD.md#bet-count-experiment) also tracks how performance changes as more boards become available.
+**A** is the flat fee per bet (default $1). **X** is the hard cap on bets per game (default 12). **k** is how many bets the agent chooses. A cap limits what the agent can do. A fee changes what is worth doing. For example, an extra bet with an expected profit of $0.75 before fees loses $0.25 on average after the fee, assuming no additional borrowing. Passing costs nothing.
+
+We use expected utility for the main agent and separately test expected net return. We compare a fixed number of bets with letting the agent choose after seeing the clues, then repeat with different fees, bet caps, deception rates and leverage limits. The [bet count experiment](Wordle_at_Scale_PRD.md#bet-count-experiment) also tracks how performance changes as more boards become available.
 
 #### What stays fixed as we add boards?
 
-Each board is an opportunity. **Fixed constraints** means keeping the same limits and their numerical values as the number of boards grows. The agent still has $1,000, five paid guesses, four wager slots, a 60% exposure limit per board and a 150% total exposure limit. The model has at most 25,000 trainable scalars and can evaluate at most 32,768 board–guess pairs per decision.
+Each board is an opportunity. **Fixed constraints** means keeping the same limits and their numerical values as the number of boards grows. The agent still has $1,000, five paid guesses, a $1 fee per bet, a 12-bet cap, a 60% exposure limit per board and a 150% total exposure limit. The model has at most 25,000 trainable scalars and can evaluate at most 32,768 board–guess pairs per decision.
 
 For example, at 32 boards the agent can compare all 256 shortlisted guesses across every board. At 1,024 boards the same search budget covers only 32 guesses across every board. Reading the clues still takes more work as boards are added.
 
@@ -42,7 +44,7 @@ Consider a company facing a refinancing deadline. Management says demand is stro
 
 Markets are noisy and sometimes adversarial. A supplier may see only part of the business. A trader who stands to gain from a price move may deliberately circulate a misleading rumor. Three headlines repeating that rumor can look like three independent confirmations.
 
-The game simplifies this problem. Each board represents an opportunity, each $10 guess buys information across the whole portfolio, and a recurring decoy can make a false signal look convincing. Even with 1,024 boards, the agent can back only four answers. It must decide when it knows enough to act, how much to risk and when to pass.
+The game simplifies this problem. Each board represents an opportunity, each $10 guess buys information across the whole portfolio, and a recurring decoy can make a false signal look convincing. Even with 1,024 boards, the agent can back at most 12 answers under the default rules. It must decide when it knows enough to act, how much to risk and when to pass.
 
 The game uses fixed payouts and rule-based deception. Real markets have changing prices and strategic participants. Simulated returns do not establish trading performance.
 
