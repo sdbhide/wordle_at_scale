@@ -2,6 +2,8 @@
 
 With **32 simultaneous Wordle boards**, one guess buys clues on all 32, but you can back only four answers. When is another clue worth $10?
 
+[Play through a sample game](example-game.md) to see how two $10 clues change the bets and why even five green tiles can lose money.
+
 This proposed experiment studies exploration, risk and zero-shot generalization. We start at 32 because a learned Bayesian policy might already outperform hand-designed strategies at that scale. **That advantage is untested.** The first benchmark compares the learned policy with entropy-based guessing and a Bayesian planner that looks one move ahead. Both the planner and the learned policy can use the same beliefs about the answers.
 
 ## How a game works
