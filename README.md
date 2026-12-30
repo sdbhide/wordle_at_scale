@@ -30,12 +30,14 @@ Train and select one model **only on 32 boards**. Freeze it and compare it with 
 
 ## Applications
 
-| Decision | What one shared clue can reveal | What stays limited |
-|---|---|---|
-| Corporate bond selection | A credit desk can buy an industry report before choosing bonds. A revised demand forecast may change default estimates for several issuers at once. | Research budget, available capital and issuer exposure limits |
-| Mortgage portfolio review | A lender can commission a regional property valuation update before deciding which loans warrant individual appraisals. The update may shift estimated collateral coverage across the region. | Appraisal budget and the number of loans staff can review this week |
-| Factory maintenance | A plant can test a batch of lubricant used across many machines before choosing which machines to inspect during a shutdown. | Testing time, technicians and shutdown hours |
+**Portfolio selection across equity and fixed income is the main inspiration for this game.** An investor can choose among stocks, government and corporate bonds, and derivatives such as equity options, Treasury futures and credit default swaps. Varying strikes, maturities and position sizes creates far more possible portfolios than anyone can evaluate. Leverage expands the exposure an investor can take, but it also magnifies losses. Capital, research time, margin and risk limits still constrain every decision.
 
-In each case, the practical question is whether buying information changes the chosen actions enough to justify its cost. The game gives us known answers for testing that decision. Its simulated returns do not establish trading performance.
+Consider a company facing a refinancing deadline. Management says demand is strong, but a supplier reports a slowdown. A portfolio manager could buy the stock, buy the company’s bonds, use put options to hedge an existing equity position, or stay in cash. **Would an independent sales report change which trade to make, how large to make it, or whether to borrow?** One report can inform all of those decisions.
+
+Markets are noisy and sometimes adversarial. A supplier may see only part of the business. A trader who stands to gain from a price move may deliberately circulate a misleading rumor. Three headlines repeating that rumor can look like three independent confirmations.
+
+The game simplifies this problem. Each board represents an opportunity, each $10 guess buys information across the whole portfolio, and a recurring decoy can make a false signal look convincing. Even with 1,024 boards, the agent can back only four answers. It must decide when it knows enough to act, how much to risk and when to pass.
+
+The game uses fixed payouts and rule-based deception. Real markets have changing prices and strategic participants. Simulated returns do not establish trading performance.
 
 See the [research PRD](Wordle_at_Scale_PRD.md) for rules and evidence standards and the [roadmap](roadmap.md) for implementation milestones.
