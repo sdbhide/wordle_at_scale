@@ -6,16 +6,16 @@ Use the [README](README.md) for the motivation and the [research PRD](Wordle_at_
 
 ## Two research objectives
 
-1. **How many bets should we place given the clues and risk limits?** Start with 32 available boards (N). Compare exactly 0, 1, 2, 3 and 4 bets (k). Find the count that maximizes expected net return and the count that maximizes expected utility. Use utility for the main agent. Repeat across board counts to see how the available opportunities affect performance.
+1. **How many bets should we place given the clues and risk limits?** Start with 32 available boards (N). Compare every feasible bet count k, including zero, under a configurable transaction fee A and hard cap X. Find the count that maximizes expected net return and the count that maximizes expected utility. Use utility for the main agent. Repeat across board counts to see how the available opportunities affect performance.
 2. **Does the 32-board model transfer to 1,024 boards?** Freeze the model and compare it with specialists under the same constraints.
 
-The [sample game](example-game.md) has N = 32, a cap of four and k = 3. Its outcome alone cannot tell us whether three was the best choice before the reveal.
+The [sample game](example-game.md) has N = 32, X = 12, A = $1 and k = 3. Its outcome alone cannot tell us whether three was the best choice before the reveal.
 
 ## 1. Make one game reproducible
 
 - [ ] Pin the [original solver](https://github.com/sdbhide/objectively_smartest_wordle) revision, word lists and hashes. Check redistribution rights. Provide a download and verification script if the lists cannot be bundled.
-- [ ] Put the PRD defaults in a versioned rules file. Start with 32 boards, the free opener and a cash-only agent. Add paid probes, hidden board types, decoys, wager validation and settlement in that order.
-- [ ] Separate the agent’s observations from the simulator’s hidden state. Key random draws by world, board, turn and query. Save a replay with guesses, visible clues, fees, stakes and final equity.
+- [ ] Put the PRD defaults in a versioned rules file. Store A as nonnegative integer cents (default 100) and X as a nonnegative integer (default 12). Derive the [feasible count range](Wordle_at_Scale_PRD.md#choosing-the-number-of-bets) from the rules. Start with 32 boards, the free opener and a cash-only agent. Add paid probes, hidden board types, decoys, wager validation and settlement in that order.
+- [ ] Separate the agent’s observations from the simulator’s hidden state. Key random draws by world, board, turn and query. Save a replay with guesses, visible clues, A, X, k, probe costs, transaction fees, interest, stakes and final equity.
 
 **Ready when** a seeded replay produces the same ledger twice. Test repeated letters, misleading green rows, repeated probes, passing, invalid stakes and insolvency. Reproduce the [worked settlement](Wordle_at_Scale_PRD.md#ledger-and-objective) for both outcomes.
 
@@ -23,9 +23,10 @@ The [sample game](example-game.md) has N = 32, a cap of four and k = 3. Its outc
 
 - [ ] Enumerate truth, type and decoy on tiny test dictionaries. Compare the efficient posterior with this reference and check that clean observations recover ordinary Wordle elimination.
 - [ ] Implement the [bet count comparison](Wordle_at_Scale_PRD.md#choosing-the-number-of-bets) before training. At each stop decision, optimize board selection, answers and stake sizes separately for each exact k and each objective. Include cash after fees. Feed the best expected utility across counts into the decision to stop or buy another clue.
-- [ ] Test fixtures where each count from zero through four wins. Reject duplicate boards, zero-sized bets and a fifth wager. Check that borrowing costs apply only above equity. Compare each count’s score with exhaustive search on small cases and record any loss from pruning.
+- [ ] Test cash, interior and boundary winners. Accept a legal fifth and twelfth bet at default settings. Reject a thirteenth, duplicate boards and zero-sized bets. Test X = 0 and X = 32 with exposure limits of 100% and 150% (20 and 30 bets). Check that borrowing costs apply only above equity. Compare each count’s score with exhaustive search on small cases and record any loss from pruning.
+- [ ] Charge k × A once at settlement, including on losses. Test A = 0 against the old X = 4 ledger. For identical stakes and answers, raising A by $1 must lower terminal equity by exactly k dollars without changing debt. At fixed clues, verify on exhaustive fixtures that raising A cannot increase the optimal count for either objective under the specified exponential utility and tie rule.
 - [ ] Check that the two objectives can disagree. With $1,000, no fees yet, one board at 41% confidence paying 2.5× and all others certain losses, expected return favors one $600 bet. Under the primary utility function even the smallest $50 bet scores below cash, so the agent should choose zero.
-- [ ] Replay the sample ledger with two and three bets. Expect $1,568.00 and $1,370.04 respectively. Hide the answers until all choices are logged. Changing hidden answers while keeping observations fixed must leave those choices unchanged.
+- [ ] Replay the sample ledger with two and three bets. Expect $1,566.00 and $1,367.04 respectively at A = $1, or $1,568.00 and $1,370.04 at A = $0. Hide the answers until all choices are logged. Changing hidden answers while keeping observations fixed must leave those choices unchanged.
 - [ ] Run clean elimination, entropy-based guessing and Bayesian one-step lookahead on identical 32-board development games. Log probe counts, changes to the final wagers, utility, downside risk and time per decision.
 
 **Ready when** the allocator passes the count and ledger tests, posterior marginals agree within 1e-6, board order leaves decisions unchanged up to ties, and the replay explains why a policy stopped or paid for another clue.
@@ -47,11 +48,17 @@ The [sample game](example-game.md) has N = 32, a cap of four and k = 3. Its outc
 
 - [ ] Generate each size from the same 1,024-board world by keeping its first N boards. Verify that a policy reading only the first 32 reproduces its original decisions and score.
 - [ ] Reuse the frozen model as the 32-board specialist. Train matched specialists at the five larger sizes. Select the reference size on validation data. Start planning with five training seeds and 2,000 paired test worlds per size, subject to the pilot variance estimate.
-- [ ] Run the [risk scenarios](Wordle_at_Scale_PRD.md#bet-count-experiment) on matched games. For each setting, publish the best fixed count for each objective, the frequencies of adaptive choices and the paired benefit of adapting. Include net returns, utility, downside and uncertainty. Flag a win at four as a boundary result.
+- [ ] Run the [risk scenarios](Wordle_at_Scale_PRD.md#bet-count-experiment) on matched games. For each setting, publish the best fixed count for each objective, the frequencies of adaptive choices and the paired benefit of adapting. Include net returns, utility, downside and uncertainty. Flag winners at the feasible maximum and identify which limit binds.
 - [ ] Run the locked comparisons. Plot specialist, frozen model and cash scores, then the paired specialist-minus-frozen gap. Bootstrap runs and worlds together, preserving the shared boards across sizes.
 - [ ] Repeat with fixed search widths of 32 and 256 guesses, no leverage and matched training observation budgets. Use larger specialists to investigate capacity limits. Report latency separately from search counts.
 
 **Ready when** the [evidence rules](Wordle_at_Scale_PRD.md#7-evidence-and-decision-rules) support a conclusion for each question, including inconclusive results. Report whether the model wins at 32, which sizes perform best and whether the 1,024-board gap clears the transfer threshold. Continue the study even if a simpler strategy wins.
+
+### Sensitivity dashboard
+
+- [ ] Sweep A over $0, $0.50, $1, $2 and $5 and X over 4, 8, 12, 20 and 32 using matched histories. Include the original free four-bet setting. Save the rules and seed IDs with each result.
+- [ ] Add controls for N, deception, leverage and objective. Plot the best fixed k as a heatmap over A and X, with a separate view of adaptive count frequencies. Show net return, utility, transaction costs, downside and paired intervals by k for the selected cell. Mark infeasible counts and binding limits.
+- [ ] Check that the default cell reproduces the published benchmark and that changing X above the exposure ceiling leaves the feasible set unchanged. Label any exploratory runs separately.
 
 ## 5. Measure the value of sharing a clue and publish
 
