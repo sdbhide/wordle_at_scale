@@ -6,6 +6,39 @@ With **32 simultaneous Wordle boards**, one guess buys clues on all 32, and each
 
 This proposed experiment studies exploration, risk and zero-shot generalization. We start at 32 because a learned Bayesian policy might already outperform hand-designed strategies at that scale. **That advantage is untested.** The first benchmark compares the learned policy with entropy-based guessing and a Bayesian planner that looks one move ahead. Both the planner and the learned policy can use the same beliefs about the answers.
 
+## Run the CPU example
+
+Use Python 3.11 or newer from the repository root. The scorer, corpus checks and replay use only the standard library. The commands below use a POSIX shell. Record the Python version when comparing replay files across machines.
+
+```sh
+python3 -m venv --without-pip .venv
+. .venv/bin/activate
+python -m unittest tests.test_inputs tests.test_game -v
+python -m scale.corpus
+python -m scale.corpus --check
+python -m unittest discover -v
+```
+
+The first tests run without data. Setup downloads two pinned public files from cfreshman and verifies 2,315 answers and 12,972 legal guesses. For offline setup replace the download command with `python -m scale.corpus --local /path/to/raw-directory`. See [filenames, checksums and redistribution terms](data/README.md). After setup, all commands below work offline. Discovery includes two integration tests that skip when the cache directory is absent.
+
+```sh
+python -m scale.replay --seed 42 > replay.json
+python -m scale.replay --seed 42 > replay-again.json
+cmp replay.json replay-again.json
+python -m scale.replay --seed 42 --scenario worked
+python -m scale.replay --seed 42 --scenario skip12
+```
+
+| Scenario | Decision | Expected final equity |
+|---|---|---:|
+| Default | Open 32 boards with one free word, then pass | $1,000.00 |
+| `worked` | Buy two clues and place the three [example bets](example-game.md) | $1,367.04 |
+| `skip12` | Repeat those clues and omit board 12 | $1,566.00 |
+
+Each JSON record includes the generator, seed, Python version, [pilot rules](scale/rules.py), corpus hashes, actions, visible rows and settlement. Read patterns from left to right with 0 for gray, 1 for yellow and 2 for green. Board numbers start at 1. Observations use cents for equity and percentages for gross payouts. The ledger uses exact decimal dollar strings. Compare `ledger_usd.final` for the balances above.
+
+The cash demo samples the full corpus. The two worked scenarios fix the opener and script three boards for teaching. Their remaining boards use the seeded generator. Add `--boards 1024` to the cash command to inspect the same first 32 boards in a larger world. These replays check mechanics. Training, optimization and comparative scaling results are still [planned](roadmap.md).
+
 ## How a game works
 
 1. Start with $1,000 in simulated equity. A free opening guess reveals a five-tile pattern on every board. Some boards occasionally report colors from a persistent decoy word.

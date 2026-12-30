@@ -32,7 +32,7 @@ All money is simulated. These are starting values for a development pilot. Freez
 | Rule | Primary specification |
 |---|---|
 | Scale | Minimum and default N = 32. Benchmark N = 32, 64, 128, 256, 512 and 1,024. Smaller synthetic fixtures are for correctness tests only. |
-| Corpus | Pin the original solver's duplicate-aware scorer, 2,315-answer corpus, legal guesses and hashes. Draw fixed answers independently with replacement. Repeats across boards are legal. |
+| Corpus | Use the [local duplicate-aware scorer](scale/feedback.py) and a [versioned manifest](data/sources.json) of upstream word lists and checksums. Use 2,315 possible answers and 12,972 legal guesses. Draw true answers independently with replacement and keep them fixed throughout the game. Different boards may share an answer. |
 | Start | $1,000 equity and one free uniformly random legal opener shared by every board. Reveal the payout and observed five-tile pattern per board. |
 | Explore | Pay $10 once to play one legal word across all boards. Up to five paid probes. Repeating a word buys a fresh observation. |
 | Exploit | Stop probing and simultaneously submit at most X wagers in the entire game (default 12), each on a distinct board with one named answer and stake. A guess during exploration never settles a wager. |
@@ -84,6 +84,12 @@ The decoy is a structured source of consistent errors. It can make repeated evid
 **Stress tests.** Change one factor at a time after freezing the model. Increase decoy use to 0.60, correlate the decoy-use coin across blocks of eight boards, or let a simulator spend one decoy substitution on the first paid probe where true and decoy patterns differ on at least three tiles. Use truthful patterns with 0.01 tile noise on the remaining turns of this attack. Keep answers fixed. Separate distribution shifts from pure size transfer.
 
 **Critical distinction.** A green row is evidence. Settlement uses the actual word. A solver that permanently eliminates every inconsistent answer can lose the truth on its first observation.
+
+### Reproducing a world
+
+The [reference generator](scale/world.py) uses independent Python MT19937 streams seeded from compact JSON arrays. The split and seed identify the world. Board numbers and draw labels key fixed answers, types, decoys and payouts. Turn zero is the free opener. Subsequent observations additionally key on the turn, lowercase query and draw label. Board count never enters the key. Repeating a query on a new turn gives a fresh draw. Only the visible observation history goes to the policy. Store the seed and ledger outside that history.
+
+The demo uses all words and is excluded from evaluation. For pilot research splits, fixed shuffles partition legal openers into four disjoint groups for training, validation, primary test and secondary test. Reserve the first 10% of shuffled answer identities rounded down (231 words) for the secondary test. Sample truths and distinct decoys from the remaining 2,084 words in the first three splits and from the reserved pool in the secondary test. Keep all 2,315 candidates and all legal guesses available to the agent. Freeze the split manifests before training.
 
 ## 5. What Bayesian ML must earn
 
@@ -161,7 +167,7 @@ Follow the [implementation roadmap](roadmap.md) for dependencies and release che
 
 | Milestone | Acceptance check |
 |---|---|
-| 1. CPU simulator | Reuse scoring tests and seeded replay from [Objectively Smartest Wordle](https://github.com/sdbhide/objectively_smartest_wordle). Test repeated letters, corrupted greens, passing, invalid stakes, funding and the worked ledger. |
+| 1. CPU simulator | Implement local scoring tests and deterministic seeded replay. Verify repeated letters, misleading all-green clues, passing, invalid stakes, funding costs and the worked ledger. Replaying the same world and actions must reproduce the visible clues and final equity. |
 | 2. Beliefs and controls | Match exact posterior marginals on small dictionaries to 1e-6. Recover clean elimination at zero noise. Verify prefix invariance and permutation handling. |
 | 3. Small model | Train in Colab, resume from a checkpoint and reproduce frozen CPU predictions using identical posterior draws. Publish model size and inference costs. |
 | 4. Scaling runs | Produce the bet count comparison, scaling curves, targeted-probe comparison, controls and uncertainty intervals from a versioned configuration. Separate measured results from assumptions. |
