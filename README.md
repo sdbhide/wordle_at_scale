@@ -16,7 +16,13 @@ A clue that narrows the answer on 20 boards may still be worth little if none of
 
 ## Research questions
 
-### How many opportunities can the model use well under fixed constraints?
+### How many bets should the model place under fixed constraints?
+
+The [sample game](example-game.md) offers **32 boards**, allows **up to four bets** and places **three**. The agent can also choose zero, one or two. Before seeing the answers, it compares the best portfolio for each count. Which count maximizes expected return after fees and interest? Would a preference for avoiding large losses change that choice?
+
+We use expected utility for the main agent and separately test expected net return. We compare a fixed number of bets with letting the agent choose after seeing the clues, then repeat with more frequent deception and different leverage limits. The [bet count experiment](Wordle_at_Scale_PRD.md#bet-count-experiment) also tracks how performance changes as more boards become available.
+
+#### What stays fixed as we add boards?
 
 Each board is an opportunity. **Fixed constraints** means keeping the same limits and their numerical values as the number of boards grows. The agent still has $1,000, five paid guesses, four wager slots, a 60% exposure limit per board and a 150% total exposure limit. The model has at most 25,000 trainable scalars and can evaluate at most 32,768 board–guess pairs per decision.
 

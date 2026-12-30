@@ -6,14 +6,16 @@
 
 The base game has **32 simultaneous Wordle boards** and one bankroll. A single word buys clues on every board, but some clues lie. The player must decide when to stop investigating, which answers to back and how much to borrow. Train the generalist on exactly 32 boards and test on as many as 1,024. We hypothesize that learned probe selection may already beat hand-designed policies at 32. No crossover has been measured.
 
-## 1. Two questions, one figure
+## 1. Two research questions
 
 | Question | Comparison | Deliverable |
 |---|---|---|
-| Is there a best number of simultaneous opportunities for a constrained agent? | Train a same-size specialist at each board count. Hold the rules, capital, horizon and decision budget fixed. | Estimate the best tested count or range and distinguish a peak from a plateau or continued improvement. |
+| How many bets should the agent place under given risk conditions? | Compare fixed counts from zero to four with adaptive selection on identical clues. Repeat at each board count with matched specialists. | Report the best fixed count for expected net return and for expected utility, how often the agent chooses each count and how performance changes with available opportunities. |
 | Can a small Bayesian model generalize to 32× its training scale? | Freeze a generalist trained only on 32 boards. Compare with each matched specialist on the same episodes. | Plot the performance gap against scale, including the endpoint at 1,024 boards. |
 
-**Lead figure.** Put board count on a log₂ axis and mean risk-adjusted score on the vertical axis. Draw the specialist, frozen generalist and cash curves with uncertainty bands. Mark the 32-board training point. Show the paired specialist-minus-generalist gap in a lower panel. Publish both experiments even if neither shows deterioration.
+**Portfolio figure.** Plot held-out mean net return and mean utility against exact bet count in separate panels for each risk setting. Add the adaptive policy as a reference line with uncertainty.
+
+**Scaling figure.** Put board count on a log₂ axis and mean risk-adjusted score on the vertical axis. Draw the specialist, frozen generalist and cash curves with uncertainty bands. Mark the 32-board training point. Show the paired specialist-minus-generalist gap in a lower panel. Publish both experiments even if neither shows deterioration.
 
 **Audience.** A technical reader should be able to explain the trade in one minute, reproduce a small benchmark on CPU and inspect the evidence for both conclusions without opening a training notebook.
 
@@ -52,6 +54,16 @@ Let E be equity after probe fees, S the sum of stakes, D = max(0, S − E), and 
 
 Report mean and median raw returns, bottom-5% mean return, insolvency probability, gross exposure and fees alongside utility. Never present synthetic returns as market performance.
 
+### Choosing the number of bets
+
+N counts available boards. The cap is four. The decision k counts distinct boards with positive stakes. At every possible stopping point, use only the observed history and the known rules.
+
+1. For each exact k in {0, 1, 2, 3, 4}, choose boards, answers and legal stakes jointly. At k = 0 retain equity after fees. At k > 0 require exactly k nonzero stakes, each at least 5% of current equity. Keep the same exposure and funding rules across counts.
+2. Score each portfolio under the posterior distribution of settlement outcomes. Optimize **expected net return** E[r] and **expected utility** E[u(r)] separately. Apply utility to each outcome before averaging. Include probe fees and borrowing interest once. The two objectives may select different stakes even at the same k.
+3. For each objective, take the highest score across counts, breaking exact ties toward fewer bets. Use the utility winner for the main agent’s stop value, rollout labels and settlement. Record both winners and the portfolio and predicted score for each count before revealing outcomes.
+
+A four-bet winner establishes only the best choice within the cap. A higher cap would require a separate experiment.
+
 ## 4. What makes the observations difficult
 
 Use a finite, auditable hidden-state model. First compute the true Wordle pattern, assigning greens before yellows and respecting repeated-letter counts. Each board independently draws a persistent hidden type.
@@ -83,7 +95,7 @@ Enumerate tiny dictionaries for correctness. At full scale use a mixture over po
 1. Encode each board with shared weights. Include top answer probability, runner-up gap, posterior entropy, type probabilities, payout, expected edge and features describing how a proposed word separates likely answers.
 2. Pool across boards using means, maxima and summaries of the top four wager candidates. Include equity, remaining probes and log board count. Shuffling board order must preserve the decision up to ties.
 3. Score a fixed shortlist of candidate probes with a compact Bayesian neural network. Predict incremental expected terminal utility relative to settling now. Start with a variational Bayesian output layer and a deterministic shared encoder. Count every learned scalar, including posterior scales. Target ≤25,000 trainable scalars and report serialized bytes separately.
-4. For settlement, rank wagers by posterior expected edge. Shortlist up to eight positive-edge boards. Search legal portfolios using a reproducible beam search and evaluate the joint payoff distribution over at most 16 win/loss combinations under the independent primary model. Include cash. Check against exhaustive enumeration on tiny cases. Share this allocator across probe policies.
+4. For settlement, rank wagers by posterior expected edge. Shortlist the top eight boards even when fewer than four have positive edge, so every forced count remains feasible. Keep separate search beams for each count and objective and evaluate the joint payoff distribution over at most 16 win/loss combinations under the independent primary model. Include cash. Check against exhaustive enumeration on tiny cases. Label results from the shortlist and beam search as approximate. Share this allocator across probe policies.
 5. Average predicted gains across posterior weight samples. Probe only when the highest mean gain exceeds zero. Compare with one posterior weight draw per decision and a validation-tuned uncertainty penalty. Separate uncertainty about the network from uncertainty about the words.
 
 **Training data.** Branch from simulated histories into immediate settlement and alternative probes. Continue with a documented one-step policy, then optionally refresh rollouts using the frozen previous policy. Pair outcomes using the same latent boards and reproducible random streams. Train on realized utility differences with a variational regression loss. These labels depend on the continuation policy. Compare at least two continuation policies. Never expose true words, regimes, decoys or future observations as input features.
@@ -111,6 +123,14 @@ Freeze A's weights, preprocessing, shortlist rules, hyperparameters and stopping
 
 Generate nested worlds by taking prefixes of one seeded 1,024-board draw. Key observations by world, board, turn and query so execution order cannot alter results. Preserve the same opener, existing payouts and hidden states when adding boards. Ignoring additional boards is free. An unconstrained optimal decision-maker can reproduce the smaller policy. A measured peak belongs to a particular agent and resource setting.
 
+### Bet count experiment
+
+Start at N = 32 and repeat at each larger N. Cross decoy-use probability (`p_lie` = 0.40 or 0.60 **conditional on a deceptive board**) with total exposure caps of 100% or 150%. The primary game uses 0.40 and 150%. Hold type frequencies, tile noise, stake increments, per-board limits and financing rate fixed. Use matched latent worlds and common random draws. Give the allocator the scenario’s likelihood and limits. Keep the separate frozen-model stress test for unexpected changes.
+
+Within each scenario, replay the same probe history and stopping time from the main policy for every settlement alternative. Settle all five fixed-count portfolios and the adaptive choice for each objective against the same true words. This isolates the value of choosing k after seeing the clues. A fixed zero bets after probing retains E, whereas immediate cash before any fees retains $1,000.
+
+Select the best fixed k on validation separately for each objective, N and scenario. On held-out worlds report all five means, adaptive count frequencies, paired adaptive-minus-selected differences and the risk metrics in the ledger. Use the paired bootstrap below with simultaneous 95% intervals across count comparisons. Report uncertainty when counts cannot be distinguished. Grouping realized returns by the adaptive agent’s chosen k would confound bet count with clue quality.
+
 ### Proposed research contribution
 
 Compare a shared probe with a **targeted probe** that charges the same fee and reveals feedback on just one selected board. Keep the free opener, terminal allocation and horizon identical. Train matched agents under each rule. Include a targeted one-step baseline that optimizes both the board and the word.
@@ -121,7 +141,7 @@ Measure how the shared-minus-targeted score changes between 32 and 1,024 boards 
 
 - **Splits.** Separate training, validation and test world seeds and opening words. Use the same answer law across sizes for the main test. Run a second test with held-out true answer identities, keeping them in the legal candidate dictionary. Allow repeated draws within an episode. No test-driven tuning.
 - **Replication.** Start with five training seeds and 2,000 paired test worlds per size. Use development variance to set the final sample size before testing. Bootstrap training runs and paired worlds, preserving complete board prefixes. Report 95% intervals and individual seed results. Boards in a game are dependent observations.
-- **Best size.** Select the best specialist size on validation. On test, show all sizes within 0.01 expected utility of the selected reference with simultaneous paired intervals. Claim an interior peak only with evidence of meaningful declines on both sides. Label ambiguous comparisons inconclusive. Report a boundary maximum if appropriate.
+- **Best board count.** Select the best specialist size on validation. On test, show all sizes within 0.01 expected utility of the selected reference with simultaneous paired intervals. Claim an interior peak only with evidence of meaningful declines on both sides. Label ambiguous comparisons inconclusive. Report a boundary maximum if appropriate.
 - **Transfer.** Primary endpoint is B minus A at 1,024. Declare practical transfer only if the upper 95% confidence bound is below 0.01 utility and A demonstrably beats cash. Also report absolute scores and the full gap curve. Avoid ratios when the reference is near zero.
 - **Bayesian value.** At 32 boards, report paired mean utility differences for A minus each of the entropy policy, one-step Bayesian planner and deterministic generalist. Claim an advantage over both hand-designed policies only if simultaneous 95% lower bounds exceed zero for both contrasts. Repeat across larger sizes with simultaneous intervals across sizes and policies. An advantage at the minimum size cannot locate a crossover below or at 32. Publish uncertainty intervals even when a simpler policy wins. Show calibration of chosen wagers separately from all top-answer predictions using Brier scores and reliability plots.
 - **Pilot safeguards.** Use training-size worlds to check for universal abstention, automatic maximum leverage, guaranteed wins or an always-probe policy. Tune costs and payouts there only. Freeze the tolerance, sample size, rules and analysis script together. A null result is valid.
@@ -135,7 +155,7 @@ Follow the [implementation roadmap](roadmap.md) for dependencies and release che
 | 1. CPU simulator | Reuse scoring tests and seeded replay from [Objectively Smartest Wordle](https://github.com/sdbhide/objectively_smartest_wordle). Test repeated letters, corrupted greens, passing, invalid stakes, funding and the worked ledger. |
 | 2. Beliefs and controls | Match exact posterior marginals on small dictionaries to 1e-6. Recover clean elimination at zero noise. Verify prefix invariance and permutation handling. |
 | 3. Small model | Train in Colab, resume from a checkpoint and reproduce frozen CPU predictions using identical posterior draws. Publish model size and inference costs. |
-| 4. Scaling runs | Produce both curves, targeted-probe comparison, controls and uncertainty intervals from a versioned configuration. Separate measured results from assumptions. |
+| 4. Scaling runs | Produce the bet count comparison, scaling curves, targeted-probe comparison, controls and uncertainty intervals from a versioned configuration. Separate measured results from assumptions. |
 | 5. Public release | One repository with a short README, CPU demo, two research notes, environment specification, seed manifests, checkpoints, raw episode summaries and a script rebuilding the figures. Verify corpus redistribution terms before bundling data. |
 
 **Reader demo.** Replay one seeded turn on 32 boards. Display the top four wagers, confidence, payout, cost of another clue and expected value of probing. Let the reader compare stopping with buying the clue under the same hidden world. At high N show a sortable summary with individual board drill-down.

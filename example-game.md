@@ -46,6 +46,8 @@ You could buy three more clues. You decide that another $10 is unlikely to chang
 
 ## Place all bets at once
 
+Three bets illustrate one possible choice. The [research experiment](Wordle_at_Scale_PRD.md#bet-count-experiment) compares zero through four bets using the clues available before the reveal.
+
 Each 5% stake increment is now $49. You leave the fourth slot empty and pass on the other 29 boards for free.
 
 | Board | Answer | Share of $980 | Stake | Gross return if correct |
